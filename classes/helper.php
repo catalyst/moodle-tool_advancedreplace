@@ -53,7 +53,7 @@ class helper {
     const DB_REGEX_MODIFIERS = '';
 
     /**
-     * @var int Maximum number of ids to scan per query when searching a table/column.
+     * @var int Maximum number of rows to scan per query when searching a table/column.
      *
      * Some columns (e.g. large JSON/text blobs) can contain very large values. If a single query scans
      * the whole table, the database may need to detoast/decompress many large values within one query
@@ -438,7 +438,7 @@ class helper {
     }
 
     /**
-     * Get the highest id value in a table, used to bound batched id-range searches.
+     * Get the highest id value in a table, used to bound batched searches.
      *
      * @param string $table The table to check.
      * @return int The maximum id, or 0 if the table is empty.
@@ -494,10 +494,10 @@ class helper {
             return $results;
         }
 
-        // Output the results in bounded id-range batches. Scanning the whole table in a single
+        // Output the results in batches of a bounded number of rows. Scanning the whole table in a single
         // query can require the database to detoast/decompress many large column values within
         // one query execution, which can exceed internal memory allocation limits when a table
-        // contains heavy data (e.g. large JSON/text blobs). Batching by id keeps the amount of
+        // contains heavy data (e.g. large JSON/text blobs). Batching by row count keeps the amount of
         // data any single query needs to handle bounded, regardless of the table/column.
         $count = 0;
         $found = false;
@@ -506,7 +506,18 @@ class helper {
 
         $lastid = 0;
         while ($lastid < $maxid) {
-            $windowmax = min($lastid + self::$searchbatchsize, $maxid);
+            // Find the id of the last row in this batch, so batches hold a bounded number of existing
+            // rows and gaps in ids don't cause repeated empty queries.
+            $boundary = $DB->get_records_select(
+                $table,
+                'id > :lastid AND id <= :maxid',
+                ['lastid' => $lastid, 'maxid' => $maxid],
+                'id ASC',
+                'id',
+                self::$searchbatchsize - 1,
+                1
+            );
+            $windowmax = $boundary ? (int) array_key_first($boundary) : $maxid;
             [$sql, $params] = self::build_search_query($search, $table, $column, $lastid, $windowmax);
             $lastid = $windowmax;
 

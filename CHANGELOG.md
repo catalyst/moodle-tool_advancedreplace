@@ -1,5 +1,11 @@
 # Changelog
 
+## [2025080712] - 2026-12-08
+
+### Changed
+
+- Batch searches by existing rows instead of ID ranges, avoiding repeated empty queries when IDs have large gaps ([#150](https://github.com/catalyst/moodle-tool_advancedreplace/pull/150))
+
 ## [2025080711] - 2026-12-08
 
 ### Changed
