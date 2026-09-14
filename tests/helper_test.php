@@ -495,6 +495,72 @@ final class helper_test extends \advanced_testcase {
     }
 
     /**
+     * Batches are made of existing rows, so large gaps between ids must not result in many empty queries.
+     *
+     * @covers \tool_advancedreplace\helper::search_column
+     */
+    public function test_search_column_with_large_id_gaps(): void {
+        global $DB;
+        $this->resetAfterTest();
+
+        $originalbatchsize = helper::$searchbatchsize;
+        helper::$searchbatchsize = 2;
+
+        try {
+            $searchstring = 'FINDTHISUNIQUETEXTGAPS';
+
+            $firstid = (int) $DB->get_field_sql('SELECT MAX(id) FROM {course_categories}') + 1;
+            $matchingids = [];
+            for ($i = 0; $i < 6; $i++) {
+                $id = $firstid + 100000 * $i;
+                $ismatch = ($i % 2 === 1);
+                $DB->import_record('course_categories', (object) [
+                    'id' => $id,
+                    'name' => 'Gap test category ' . $i,
+                    'path' => '/',
+                    'description' => $ismatch ? "Category $i contains $searchstring" : "Category $i has no content",
+                ]);
+                if ($ismatch) {
+                    $matchingids[] = $id;
+                }
+            }
+
+            $search = new db_search(0, (object) [
+                'search' => $searchstring,
+                'tables' => 'course_categories:description',
+                'origin' => 'phpunit',
+            ]);
+            $search->create();
+
+            $column = $DB->get_columns('course_categories')['description'];
+
+            $tmpfile = tempnam(sys_get_temp_dir(), 'tool_advancedreplace_test_');
+            $fp = fopen($tmpfile, 'w');
+            $readsbefore = $DB->perf_get_reads();
+            $result = helper::search_column($search, 'course_categories', $column, $fp);
+            $reads = $DB->perf_get_reads() - $readsbefore;
+            fclose($fp);
+
+            $rows = array_filter(array_map(
+                static fn(string $line): array => str_getcsv($line, ',', '"', '\\'),
+                file($tmpfile)
+            ));
+            unlink($tmpfile);
+
+            $foundids = array_map(fn($row) => (int) $row[4], $rows);
+            sort($foundids);
+            $this->assertEquals($matchingids, $foundids);
+            $this->assertEquals(count($matchingids), $result['count']);
+
+            // The category table has the existing rows plus 6 new ones; with a batch size of 2 there are at most
+            // a handful of batches, each costing a couple of queries, rather than one query per id range.
+            $this->assertLessThan(40, $reads);
+        } finally {
+            helper::$searchbatchsize = $originalbatchsize;
+        }
+    }
+
+    /**
      * Summary search must still find a match even when the only matching row falls in a later
      * id-range batch window, not just the first one searched.
      *
