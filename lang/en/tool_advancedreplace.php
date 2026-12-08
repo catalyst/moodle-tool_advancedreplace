@@ -21,6 +21,7 @@
  * @copyright  2024 Catalyst IT Australia Pty Ltd
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 $string['cachedef_timemodifiedcolumns'] = 'Map of tables to the column holding the time a row was last modified';
 $string['cleancache'] = 'Some replacements may not take effect until after a cache purge, would you like to do that now?';
 $string['cleancachebutton'] = 'Purge all caches';
