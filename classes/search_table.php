@@ -40,6 +40,12 @@ class search_table extends \table_sql {
      */
     protected $urlfragment = 'db_search.php';
 
+    /** @var string[] Text columns matched by the text filter. */
+    protected $filtercolumns = ['name', 'search', 'prematch'];
+
+    /** @var string text filter */
+    protected $filter = '';
+
     /** @var array of persistent searches */
     protected $persistent = [];
 
@@ -118,6 +124,94 @@ class search_table extends \table_sql {
     }
 
     /**
+     * Sets a text filter, matched against the name, pattern and prefilter.
+     *
+     * @param string $filter
+     */
+    public function set_filter(string $filter): void {
+        $this->filter = trim($filter);
+    }
+
+    /**
+     * Combines the where SQL with the text filter, if any.
+     *
+     * @return array [where sql, params]
+     */
+    protected function get_filtered_where(): array {
+        global $DB;
+        $where = $this->get_where_sql();
+        $params = [];
+        if ($this->filter !== '') {
+            $escaped = '%' . $DB->sql_like_escape($this->filter) . '%';
+            $conditions = [];
+            foreach ($this->filtercolumns as $i => $column) {
+                $conditions[] = $DB->sql_like($column, ":filter$i", false, false);
+                $params["filter$i"] = $escaped;
+            }
+            // Unnamed searches are displayed as "Search <id>", so match that too.
+            $label = $DB->sql_concat(':fallbacklabel', 'id');
+            $conditions[] = "(name = '' AND " . $DB->sql_like($label, ':filterfallback', false, false) . ')';
+            $params['fallbacklabel'] = get_string('search') . ' ';
+            $params['filterfallback'] = $escaped;
+            $where = "($where) AND (" . implode(' OR ', $conditions) . ')';
+        }
+        return [$where, $params];
+    }
+
+    /**
+     * Renders an inline filter form.
+     *
+     * @param \moodle_url $url Base page url.
+     * @param string $current Current filter value.
+     * @param string $buttons Extra html displayed on the same line, after the filter.
+     * @return string html
+     */
+    public static function render_filter_form(\moodle_url $url, string $current, string $buttons = ''): string {
+        global $OUTPUT;
+        $actionurl = clone $url;
+        $actionurl->remove_params('filter');
+
+        $input = \html_writer::empty_tag('input', [
+            'type' => 'text',
+            'name' => 'filter',
+            'value' => $current,
+            'placeholder' => get_string('filterplaceholder', 'tool_advancedreplace'),
+            'class' => 'form-control',
+            'style' => 'width: 300px; padding-right: 2rem; border-top-right-radius: 0;' .
+                ' border-bottom-right-radius: 0;',
+        ]);
+        $submit = \html_writer::tag(
+            'button',
+            $OUTPUT->pix_icon('i/filter', '') . ' ' . get_string('filter', 'moodle'),
+            ['type' => 'submit', 'class' => 'btn btn-secondary']
+        );
+        $clear = '';
+        if ($current !== '') {
+            $clear = \html_writer::link(
+                $actionurl,
+                $OUTPUT->pix_icon('e/cancel', get_string('clear')),
+                [
+                    'class' => 'position-absolute text-muted',
+                    'style' => 'right: 0.6rem; top: 50%; transform: translateY(-50%); z-index: 5;',
+                ]
+            );
+        }
+        $form = \html_writer::tag(
+            'form',
+            \html_writer::div(
+                \html_writer::div(
+                    \html_writer::div($input . $clear, 'position-relative d-flex') . $submit,
+                    'input-group'
+                ),
+                'd-flex align-items-center flex-wrap'
+            ),
+            ['method' => 'get', 'action' => $actionurl->out_omit_querystring(), 'class' => 'mb-3']
+        );
+        $buttons = $buttons === '' ? '' : \html_writer::div($buttons, 'd-flex ml-4 mb-3');
+        return \html_writer::div($form . $buttons, 'd-flex align-items-start flex-wrap');
+    }
+
+    /**
      * Gets the list of fields to select.
      *
      * @return string fields SQL.
@@ -134,11 +228,8 @@ class search_table extends \table_sql {
      */
     public function setup() {
         $table = $this->dbclass::TABLE;
-        $this->set_sql(
-            $this->get_fields_sql(),
-            "{{$table}}",
-            $this->get_where_sql(),
-        );
+        [$where, $params] = $this->get_filtered_where();
+        $this->set_sql($this->get_fields_sql(), "{{$table}}", $where, $params);
         $retvalue = parent::setup();
         $this->set_attribute('class', $this->attributes['class'] . ' table-sm mb-3');
         return $retvalue;

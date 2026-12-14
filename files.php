@@ -113,11 +113,13 @@ if (isset($id)) {
     $replaceurl = new moodle_url('/admin/tool/advancedreplace/file_replace.php');
     $replacebutton = new \single_button($replaceurl, get_string('newreplace', 'tool_advancedreplace'), 'GET');
 
-    echo $OUTPUT->render($newbutton);
-    echo $OUTPUT->render($replacebutton);
+    $buttons = $OUTPUT->render($newbutton) . $OUTPUT->render($replacebutton);
 
+    $filter = optional_param('filter', '', PARAM_TEXT);
     $table = new \tool_advancedreplace\files_table('tool_advancedreplace_files');
-    $table->define_baseurl($url);
+    $table->set_filter($filter);
+    echo \tool_advancedreplace\search_table::render_filter_form($url, $filter, $buttons);
+    $table->define_baseurl(new \moodle_url($url, $filter !== '' ? ['filter' => $filter] : []));
     $table->make_columns();
     $table->out(40, false);
 }
