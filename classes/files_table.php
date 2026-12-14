@@ -83,6 +83,9 @@ class files_table extends search_table {
         return parent::get_fields_sql() . ', pattern AS search';
     }
 
+    /** @var string[] Text columns matched by the text filter. */
+    protected $filtercolumns = ['name', 'pattern'];
+
     /**
      * Gets the where SQL.
      * @return string where SQL.

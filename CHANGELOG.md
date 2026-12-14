@@ -1,5 +1,11 @@
 # Changelog
 
+## [2025080713] - 2026-12-14
+
+### Added
+
+- Filter the list of searches by name, pattern or prefilter using a box above the table.
+
 ## [2025080712] - 2026-12-08
 
 ### Changed

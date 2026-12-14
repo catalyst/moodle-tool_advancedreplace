@@ -141,6 +141,7 @@ $string['requeueoptions'] = 'Requeue search';
 $string['searchcopy'] = 'Search options have been copied from a previous search. This will be treated as a new search.';
 $string['searchdeleted'] = 'The selected search was deleted.';
 $string['searchpageheader'] = 'Search for text stored in the DB';
+$string['filterplaceholder'] = 'Filter by name, pattern or prefilter…';
 $string['searchpagename'] = 'Search in the Database';
 $string['searchqueued'] = 'Your search has been queued as an adhoc task.';
 $string['searchreportback'] = '← Back to search list';
